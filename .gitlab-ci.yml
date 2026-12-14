@@ -1,141 +1,200 @@
+# Preparation file, not active in this starter. Replace the include projects (your-group/...) and the variables below
+# per project; see README.md "Pipeline".
+include:
+  - project: 'your-group/gitlab-shared-ci'
+    ref: main
+    file: 'registry-cleanup-template/registry-cleanup-template.yml'
+  - project: 'your-group/dependabot-standalone'
+    ref: main
+    file: '.gitlab-ci.yml'
+  - project: 'your-group/gitlab-shared-ci'
+    ref: main
+    file: 'merge-request-labels/ci-label-template.yml'
+  - project: 'your-group/gitlab-shared-ci'
+    ref: main
+    file: 'accessibility-template/accessibility-template.yml'
+  - project: 'your-group/gitlab-shared-ci'
+    ref: main
+    file: 'eslint-template/eslint-template.yml'
+  - project: 'your-group/gitlab-shared-ci'
+    ref: main
+    file: 'stylelint-template/stylelint-template.yml'
+  - project: 'your-group/gitlab-shared-ci'
+    ref: main
+    file: 'create-tag-template/create-tag-template.yml'
+  - project: 'your-group/gitlab-shared-ci'
+    ref: main
+    file: 'changelog-template/changelog-template.yml'
+  - project: 'your-group/gitlab-shared-ci'
+    ref: main
+    file: 'release-template/release-template.yml'
+
 image: docker:latest
 services:
   - docker:dind
-before_script:
-  - echo $(date +%Y-%m-%d_%H-%M-%S)
-  - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
-  - apk update && apk add --no-cache curl git bash jq
-  - git --version
-  - git config --global user.name "${GITLAB_USER_NAME}"
-  - git config --global user.email "${GITLAB_USER_EMAIL}"
-  - project_url=$(echo $CI_PROJECT_URL | sed 's/https:\/\///')
-  - git remote set-url origin https://oauth2:$ACCESS_TOKEN@$project_url
-  - git fetch --all --tags
+
+variables:
+  ESLINT_PATH: 'nextjs'
+  STYLELINT_PATH: 'nextjs'
+  COPYPASTE_PATH: 'nextjs/src'
+  SEMGREP_PATH: 'nextjs/src'
+  PREVIEW_URL: 'https://preview.example.com' # TODO per project
+  PREVIEW_K8_NAMESPACE: 'starter-preview' # TODO per project
+  PREVIEW_PROJECT: 'next'
+  PREVIEW_HELM_PATH: 'helm/nextjs'
+  LIVE_URL: 'https://example.com' # TODO per project
+  LIVE_K8_NAMESPACE: 'starter-live' # TODO per project
+  LIVE_PROJECT: 'next'
+  LIVE_HELM_PATH: 'helm/nextjs'
 
 stages:
   - check
   - versioning
-  - changelog
-  - build_staging
-  - deploy_staging
+  - build
   - release
-  - deploy_production
+  - deploy
+  - postcheck
 
-merge-request-labels:
-  stage: check
-  only:
-    refs:
-      - merge_requests
-    variables:
-      - $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"
-  script:
-    - chmod +x .gitlab/gitlab_check_labels.sh
-    - bash .gitlab/gitlab_check_labels.sh
-
-codeformat_lint:
-  stage: check
-  only:
-    - merge_requests
+preview_build:
+  stage: build
+  allow_failure: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_DRAFT == "false" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
+      when: manual
+      allow_failure: true
+    - when: never
   before_script:
-    - docker build
-      --no-cache
-      --tag "$CI_REGISTRY_IMAGE/nextjs:${CI_COMMIT_SHORT_SHA}" nextjs
-      -f ./nextjs/Dockerfile
-  script:
-    - docker run "$CI_REGISTRY_IMAGE/nextjs:${CI_COMMIT_SHORT_SHA}" npm run lint
-  after_script:
-    - docker container prune --force
-    - docker image rm "$CI_REGISTRY_IMAGE/nextjs:${CI_COMMIT_SHORT_SHA}" --force
-
-create-tag:
-  stage: versioning
-  only:
-    - main
-  except:
-    changes:
-      - CHANGELOG.md
-  script:
-    - chmod +x .gitlab/gitlab-taging.sh
-    - bash .gitlab/gitlab-taging.sh
-
-generate-changelog:
-  stage: changelog
-  only:
-    - tags
-  script:
-    - chmod +x .gitlab/gitlab-changelog.sh
-    - bash .gitlab/gitlab-changelog.sh
-
-build_staging:
-  stage: build_staging
-  only:
-    - tags
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
+    - apk update && apk add --no-cache curl git bash jq
   script:
     - docker build
       --no-cache
-      --tag "$CI_REGISTRY_IMAGE/nextjs:latest"
-      --tag "$CI_REGISTRY_IMAGE/nextjs:${CI_COMMIT_TAG}" nextjs
+      --build-arg version=${CI_COMMIT_SHORT_SHA}
+      --tag "$CI_REGISTRY_IMAGE/nextjs:preview_${CI_COMMIT_SHORT_SHA}" nextjs
       -f ./nextjs/Dockerfile.prod
     - docker push "$CI_REGISTRY_IMAGE/nextjs" --all-tags
 
-deploy_staging:
-  stage: deploy_staging
+preview_deployment:
+  image: alpine
+  stage: deploy
+  allow_failure: true
   needs:
-    - job: build_staging
-  only:
-    - tags
+    - job: preview_build
+      optional: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_DRAFT == "false" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
+      when: on_success
+      allow_failure: true
+    - when: never
   environment:
-    name: staging
-    url: https://staging.scrumbook.mediendesign-schmidt.de
-  script:
+    name: preview
+    url: $PREVIEW_URL
+    action: start
+    on_stop: preview_remove
+  before_script:
+    - apk add --no-cache curl bash git jq openssl
+    # Install kubectl
     - curl -LO https://storage.googleapis.com/kubernetes-release/release/$(curl -s https://storage.googleapis.com/kubernetes-release/release/stable.txt)/bin/linux/amd64/kubectl
     - chmod +x ./kubectl
     - mv ./kubectl /usr/local/bin/kubectl
-    - apk add --update --no-cache ca-certificates bash git
-    - curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
-    - chmod 700 get_helm.sh
-    - ./get_helm.sh
+    # Install Helm
+    - curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
     - helm version --client
-    - kubectl config set-context --current --namespace=scrumbook-stage --kubeconfig ${KUBECONFIG}
-
-    - helm upgrade nextjs ./helm/nextjs --namespace scrumbook-stage -f ${VALUES_STAGE} --set image=$CI_REGISTRY_IMAGE/nextjs:${CI_COMMIT_TAG}
-
-create_release:
-  stage: release
-  image: registry.gitlab.com/gitlab-org/release-cli:latest
-  only:
-    - tags
-  needs:
-    - job: generate-changelog
-  when: manual
-  before_script:
-    - echo $(date +%Y-%m-%d_%H-%M-%S)
   script:
-    - echo "RUN RELEASE JOB"
-  release:
-    tag_name: $CI_COMMIT_TAG
-    name: 'Release $CI_COMMIT_TAG'
-    description: "./CHANGELOG.md"
+    - kubectl config set-context --current --namespace=$PREVIEW_K8_NAMESPACE --kubeconfig ${KUBECONFIG}
+    # Helm Deployment ausführen
+    - helm upgrade $PREVIEW_PROJECT $PREVIEW_HELM_PATH
+      --install
+      --namespace $PREVIEW_K8_NAMESPACE
+      --create-namespace
+      -f ${VALUES_PREVIEW}
+      --set configMap.version=preview_${CI_COMMIT_SHORT_SHA}
+      --set image=$CI_REGISTRY_IMAGE/nextjs:preview_${CI_COMMIT_SHORT_SHA}
 
-deploy_production:
-  stage: deploy_production
-  when: on_success
+preview_remove:
+  image: alpine
+  stage: deploy
+  allow_failure: true
   needs:
+    - job: preview_deployment
+      optional: true
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_DRAFT == "false" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
+      when: manual
+      allow_failure: true
+    - when: never
+  environment:
+    name: preview
+    url: $PREVIEW_URL
+    action: stop
+  before_script:
+    - apk add --no-cache curl bash git jq openssl
+    # Install kubectl
+    - curl -LO https://storage.googleapis.com/kubernetes-release/release/$(curl -s https://storage.googleapis.com/kubernetes-release/release/stable.txt)/bin/linux/amd64/kubectl
+    - chmod +x ./kubectl
+    - mv ./kubectl /usr/local/bin/kubectl
+    # Install Helm
+    - curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+    - helm version --client
+  script:
+    - kubectl config set-context --current --namespace=$PREVIEW_K8_NAMESPACE --kubeconfig ${KUBECONFIG}
+    # Helm Uninstall ausführen
+    - helm uninstall $PREVIEW_PROJECT --namespace $PREVIEW_K8_NAMESPACE
+
+prod_build:
+  stage: build
+  rules:
+    - if: '$CI_COMMIT_TAG && $CI_COMMIT_BRANCH == "main"'
+      when: on_success
+    - if: '$CI_COMMIT_TAG'
+      when: on_success
+    - when: never
+  before_script:
+    - docker login -u "$CI_REGISTRY_USER" -p "$CI_REGISTRY_PASSWORD" $CI_REGISTRY
+    - apk update && apk add --no-cache curl git bash jq
+  script:
+    - docker build
+      --no-cache
+      --build-arg version=${CI_COMMIT_TAG}
+      --tag "$CI_REGISTRY_IMAGE/nextjs:${CI_COMMIT_TAG}"
+      --tag "$CI_REGISTRY_IMAGE/nextjs:latest" nextjs
+      -f ./nextjs/Dockerfile.prod
+    - docker push "$CI_REGISTRY_IMAGE/nextjs" --all-tags
+
+prod_deployment:
+  image: alpine
+  stage: deploy
+  needs:
+    - job: prod_build
     - job: create_release
-  only:
-    - tags
+  rules:
+    - if: '$CI_COMMIT_TAG'
+      when: on_success
+    - when: never
   environment:
     name: production
-    url: https://scrumbook.mediendesign-schmidt.de
-  script:
+    url: $LIVE_URL
+  before_script:
+    - apk add --no-cache curl bash git jq openssl
+    # Install kubectl
     - curl -LO https://storage.googleapis.com/kubernetes-release/release/$(curl -s https://storage.googleapis.com/kubernetes-release/release/stable.txt)/bin/linux/amd64/kubectl
     - chmod +x ./kubectl
     - mv ./kubectl /usr/local/bin/kubectl
-    - apk add --update --no-cache ca-certificates bash git
-    - curl -fsSL -o get_helm.sh https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3
-    - chmod 700 get_helm.sh
-    - ./get_helm.sh
+    # Install Helm
+    - curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
     - helm version --client
-    - kubectl config set-context --current --namespace=scrumbook --kubeconfig ${KUBECONFIG}
+  script:
+    - kubectl config set-context --current --namespace=$LIVE_K8_NAMESPACE --kubeconfig ${KUBECONFIG}
+    - helm upgrade $LIVE_PROJECT $LIVE_HELM_PATH
+      --install
+      --namespace $LIVE_K8_NAMESPACE
+      --create-namespace
+      -f ${VALUES_LIVE}
+      --set configMap.version=${CI_COMMIT_TAG}
+      --set image=$CI_REGISTRY_IMAGE/nextjs:${CI_COMMIT_TAG}
 
-    - helm upgrade nextjs ./helm/nextjs --namespace scrumbook -f ${VALUES} --set image=$CI_REGISTRY_IMAGE/nextjs:${CI_COMMIT_TAG}
+# Dependabot (schedule only): see .gitlab/dependabot.yml
+.dependabot-gitlab:
+  stage: check
+  variables:
+    SETTINGS__GITLAB_ACCESS_TOKEN: $CI_JOB_TOKEN

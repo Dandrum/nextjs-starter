@@ -2,13 +2,17 @@ FROM node:22-alpine
 
 WORKDIR /app
 
+# the Cypress binary is only needed for e2e tests, skip the large download in the production image
+ENV CYPRESS_INSTALL_BINARY=0
+
+# dependencies first so the layer is cached until package.json changes
+COPY package*.json .npmrc ./
+RUN npm ci
+
 COPY . .
-
-RUN npm install --no-save
-
-COPY ./entrypoint.sh .
 
 RUN chmod +x ./entrypoint.sh
 
+# The app is built on container start (entrypoint.sh) because the CSP header and NEXT_PUBLIC_* values are read from
+# the environment injected by the Helm chart at runtime.
 ENTRYPOINT ["./entrypoint.sh"]
-

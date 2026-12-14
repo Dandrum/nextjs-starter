@@ -2,12 +2,12 @@
 @use "sass:math";
 
 // Colors by name
-$black: #000000;
-$white: #ffffff;
-$grey0: #dddddd;
+$black: #000;
+$white: #fff;
+$grey0: #ddd;
 $grey1: #7e7c7d;
 $grey2: #464545;
-$grey2: #333333;
+$grey2: #333;
 
 // Font sizes
 $default-base: 16px;
@@ -26,32 +26,37 @@ $default-base: 16px;
 
 // Breakpoints (keep in sync with Media.js and redux ui.js)
 @mixin for-phone-only {
-  @media (max-width: 639px) {
+  @media (width <= 639px) {
     @content;
   }
 }
+
 @mixin for-phone-and-tablet-only {
-  @media (max-width: 1023px) {
+  @media (width <= 1023px) {
     @content;
   }
 }
+
 @mixin from-tablet-portrait-up {
-  @media (min-width: 640px) {
+  @media (width >= 640px) {
     @content;
   }
 }
+
 @mixin from-tablet-landscape-up {
-  @media (min-width: 768px) {
+  @media (width >= 768px) {
     @content;
   }
 }
+
 @mixin from-desktop-up {
-  @media (min-width: 1024px) {
+  @media (width >= 1024px) {
     @content;
   }
 }
+
 @mixin from-big-desktop-up {
-  @media (min-width: 1440px) {
+  @media (width >= 1440px) {
     @content;
   }
 }
