@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls -la .claude)",
+      "Bash(find .claude -type f)",
+      "Bash(cd *)",
+      "Bash(git check-ignore *)",
+      "Bash(docker compose exec nextjs *)"
+    ]
+  }
+}

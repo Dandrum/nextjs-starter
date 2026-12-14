@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+    name: {{ .Release.Name }}
+spec:
+    revisionHistoryLimit: 1
+    minReadySeconds: 10
+    replicas: 1
+    selector:
+        matchLabels:
+            app: {{ .Release.Name }}
+    template:
+        metadata:
+            labels:
+                app: {{ .Release.Name }}
+        spec:
+            containers:
+                -   name: {{ .Release.Name }}
+                    image: {{ .Values.image }}
+                    envFrom:
+                        -   secretRef:
+                                name: {{ .Release.Name }}
+                        -   configMapRef:
+                                name: {{ .Release.Name }}
+                    ports:
+                        -   containerPort: 3000
+                    readinessProbe:
+                        httpGet:
+                            path: /
+                            port: 3000
+                            scheme: HTTP
+                        periodSeconds: 15
+                        successThreshold: 1
+                        timeoutSeconds: 30
+                        initialDelaySeconds: 300
+            imagePullSecrets:
+                -   name: {{ .Release.Name }}-registry-credentials

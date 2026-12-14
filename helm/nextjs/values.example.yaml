@@ -1,0 +1,23 @@
+# Copy to values.yaml (live) / values_preview.yaml (preview), both gitignored, and store the filled files as GitLab CI/CD
+# variables of type "File": VALUES_LIVE and VALUES_PREVIEW. `image` is set by the pipeline (--set image=...).
+# Replace helm/nextjs/.dockerconfigjson with the registry pull credentials of the project.
+image: ''
+
+ingress:
+  hosts:
+    - example.com
+
+configMap:
+  APP_NAME: Next-Starter
+  APP_ENV: production
+  NEXT_PUBLIC_URL: https://example.com
+
+  CSP_DEFAULT_DOMAIN: ''
+  CSP_API_DOMAINS: ''
+  CSP_SCRIPT_DOMAINS: ''
+  CSP_IMAGE_DOMAINS: ''
+  CSP_STYLE_DOMAINS: ''
+  CSP_FRAME_DOMAINS: ''
+  CSP_FRAME_ANCESTORS_DOMAINS: ''
+
+secrets: {}

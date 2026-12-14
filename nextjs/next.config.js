@@ -1,5 +1,4 @@
 //Info  https://content-security-policy.com/
-const { withSentryConfig } = require('@sentry/nextjs')
 
 const cspConfig = {
     defaultDomain: process.env.CSP_DEFAULT_DOMAIN,
@@ -7,20 +6,22 @@ const cspConfig = {
     scriptDomains: process.env.CSP_SCRIPT_DOMAINS,
     imageDomains: process.env.CSP_IMAGE_DOMAINS,
     styleDomains: process.env.CSP_STYLE_DOMAINS,
-    frameDomains: process.env.CSP_FRAME_DOMAINS
+    frameDomains: process.env.CSP_FRAME_DOMAINS,
+    frameAncestorsDomains: process.env.CSP_FRAME_ANCESTORS_DOMAINS
 }
 
 let prod = process.env.APP_ENV === 'production'
 
 function getCsp() {
-    let csp = `default-src 'self' ${cspConfig.defaultDomain};`
+    let csp = `default-src 'self' ${cspConfig.defaultDomain || ''};`
     csp += 'base-uri \'self\';'
     csp += 'form-action \'self\';'
-    csp += `connect-src 'self' ${cspConfig.connectDomains};`
-    csp += `frame-src 'self' ${cspConfig.frameDomains};`
-    csp += `script-src 'self' 'unsafe-inline' ${cspConfig.scriptDomains} ${prod ? '' : '\'unsafe-eval\''};` // NextJS requires 'unsafe-eval' in dev (faster source maps)
-    csp += `style-src 'self' 'unsafe-inline' data: ${cspConfig.styleDomains};` // NextJS requires 'unsafe-inline'
-    csp += `img-src 'self' data: blob: ${cspConfig.imageDomains} ;`
+    csp += `connect-src 'self' ${cspConfig.connectDomains || ''};`
+    csp += `frame-src 'self' ${cspConfig.frameDomains || ''};`
+    csp += `frame-ancestors 'self' ${cspConfig.frameAncestorsDomains || ''};`
+    csp += `script-src 'self' 'unsafe-inline' ${cspConfig.scriptDomains || ''} ${prod ? '' : '\'unsafe-eval\''};` // NextJS requires 'unsafe-eval' in dev (faster source maps)
+    csp += `style-src 'self' 'unsafe-inline' data: ${cspConfig.styleDomains || ''};` // NextJS requires 'unsafe-inline'
+    csp += `img-src 'self' data: blob: ${cspConfig.imageDomains || ''} ;`
     csp += 'object-src \'self\';'
     csp += 'font-src \'self\';'
     csp += 'worker-src blob:;'
@@ -42,19 +43,15 @@ const securityHeaders = [
         value: '1; mode=block'
     },
     {
-        key: 'X-Frame-Options',
-        value: 'SAMEORIGIN'
-    },
-    {
         key: 'X-Content-Type-Options',
         value: 'nosniff'
     },
     {
         key: 'Referrer-Policy',
-        value: 'origin-when-cross-origin'
+        value: 'strict-origin-when-cross-origin'
     },
     {
-        key: 'Content-Security-Policy-Report-Only',
+        key: prod ? 'Content-Security-Policy' : 'Content-Security-Policy-Report-Only',
         value: getCsp()
     }
 ]
@@ -71,6 +68,7 @@ const nextConfig = {
     productionBrowserSourceMaps: false,
     compiler: prod ? { removeConsole: { exclude: [ 'error' ] } } : {},
     images: {
+        formats: [ 'image/avif', 'image/webp' ],
         remotePatterns: [
             {
                 protocol: 'http',
@@ -85,32 +83,15 @@ const nextConfig = {
             headers: securityHeaders
         } ]
     },
-    webpack(config, { dev }) {
-        config.module.rules.push({
-            test: /\.svg$/,
-            use: [ '@svgr/webpack' ]
-        })
-
-        return config
+    // Turbopack is the default bundler in Next 16 (a custom `webpack` config would fail the build)
+    turbopack: {
+        rules: {
+            '*.svg': {
+                loaders: [ '@svgr/webpack' ],
+                as: '*.js'
+            }
+        }
     }
 }
 
-const sentryWebpackPluginOptions = {
-    // Additional config options for the Sentry webpack plugin. Keep in mind that
-    // the following options are set automatically, and overriding them is not
-    // recommended:
-    //   release, url, configFile, stripPrefix, urlPrefix, include, ignore
-
-    org: process.env.SENTRY_ORG,
-    project: process.env.SENTRY_PROJECT,
-
-    // An auth token is required for uploading source maps.
-    authToken: process.env.SENTRY_AUTH_TOKEN,
-
-    silent: true // Suppresses all logs
-
-    // For all available options, see:
-    // https://github.com/getsentry/sentry-webpack-plugin#options.
-}
-
-module.exports = withSentryConfig(nextConfig, sentryWebpackPluginOptions)
+module.exports = nextConfig
