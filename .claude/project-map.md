@@ -1,10 +1,5 @@
----
-name: project-explorer
-description: This skill should be used when the user asks "where should this go", "where is X handled", "which file do I edit for Y", "find the right place for this feature", or when starting any non-trivial task in this Next.js starter and it is not yet clear which file a change belongs to. Provides a map of the app's actual layout (nextjs/src, i18n, styles, CSP, tests) and a decision tree for new code.
-version: 1.0.0
----
 
-# Project Explorer
+# Project map
 
 ## Overview
 
