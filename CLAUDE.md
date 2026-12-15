@@ -54,5 +54,11 @@ Everything runs in the dev container; prefix npm commands with `docker compose e
 
 ## Claude setup (`.claude/`)
 
-- `rules/` - `architecture.md`, `nextjs.md`, `testing.md`, `datenschutz.md`.
-- `skills/` - `project-explorer` (where does X go; keep its map current), `writing-tests`.
+- **User-level (global, in `~/.claude`, shared across projects):** skills `gitlab` (GitLab MCP), `implement-gitlab-issue`
+  (spec -> approval -> tests first -> plan -> implementation -> MR), `refine`, `fix-errors`, `ssh`, `project-explorer`; agents
+  `spec-agent`, `test-agent`, `implementation-agent`. They read the project facts from **`.claude/project.md`** (GitLab path,
+  labels, assignee, commands, commit convention, test policy) and the code map from **`.claude/project-map.md`** (keep it current).
+- Secrets for these skills (GitLab token for Error Tracking, SSH host/credentials) live in the gitignored **`.claude/.env`**.
+- **Project-specific:** `writing-tests`, plus `rules/`.
+- `specs/`: specs written by the pipeline (gitignored).
+

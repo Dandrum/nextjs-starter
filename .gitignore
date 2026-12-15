@@ -4,3 +4,4 @@
 .claude/settings.local.json
 helm/nextjs/values.yaml
 helm/nextjs/values_preview.yaml
+.claude/specs/
